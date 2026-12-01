@@ -73,7 +73,7 @@ def find_bad_pixels(
     :rtype: ndarray of shape (n,2) with y,x coordinates relative to visible RAW size
     """
     assert find_hot or find_dead
-    coords = []
+    offsets = []
     width = None
     paths = list(paths)
     for path in paths:
@@ -88,24 +88,22 @@ def find_bad_pixels(
         thresh = max(np.max(raw.raw_image_visible)//150, 20)
         
         isCandidate = partial(_is_candidate, find_hot=find_hot, find_dead=find_dead, thresh=thresh)        
-        coords.extend(_find_bad_pixel_candidates(raw, isCandidate))
-    
-    coords_array: NDArray[np.int_] = np.vstack(coords)
-    
-    if len(paths) == 1:
-        return coords_array
-    
-    # select candidates that appear on most input images
-    # count how many times a coordinate appears
-    
+        candidates = _find_bad_pixel_candidates(raw, isCandidate)
+        if len(paths) == 1:
+            return np.vstack(candidates)
+
+        # Bound both the largest offset and the total number of votes.
+        height, image_width = raw.raw_image_visible.shape
+        offset_dtype = np.min_scalar_type(height * max(width, image_width) * len(paths))
+        while candidates:
+            offsets.append((candidates.pop() @ (width, 1)).astype(offset_dtype, copy=False))
+        del raw
+
+    offset = np.concatenate(offsets)
+    del offsets
     assert width is not None, "width must be set from at least one image"
-    
-    # first we convert y,x to array offset such that we have an array of integers
-    offset: NDArray[np.int_] = coords_array[:,0]*width
-    offset += coords_array[:,1]
-    
-    # now we count how many times each offset occurs
     counts = _groupcount(offset)
+    del offset
     
     #print('found', len(counts), 'bad pixel candidates, cross-checking images..')
     
@@ -113,7 +111,7 @@ def find_bad_pixels(
     is_bad = counts[:,1] >= confirm_ratio*len(paths)
         
     # and convert back to y,x
-    bad_offsets = counts[is_bad,0]
+    bad_offsets: NDArray[np.intp] = counts[is_bad,0].astype(np.intp, copy=False)
     bad_coords = np.transpose([bad_offsets // width, bad_offsets % width])
     
     #print(len(bad_coords), 'bad pixels remaining after cross-checking images')
@@ -333,14 +331,13 @@ def _groupcount(values):
     :see: https://stackoverflow.com/a/4652265
     """
     values.sort()
-    diff = np.concatenate(([1],np.diff(values)))
-    idx = np.concatenate((np.where(diff)[0],[len(values)]))
-    # note: the following is faster than np.transpose([vals,cnt])
-    vals = values[idx[:-1]]
-    cnt = np.diff(idx)
-    res = np.empty((len(vals),2), dtype=vals.dtype)
-    res[:,0] = vals
-    res[:,1] = cnt
+    starts = np.flatnonzero(values[1:] != values[:-1])
+    starts += 1
+    idx = np.concatenate(([0], starts, [len(values)]))
+    del starts
+    res = np.empty((len(idx) - 1, 2), dtype=values.dtype)
+    res[:,0] = values[idx[:-1]]
+    res[:,1] = np.diff(idx)
     return res
 
 def save_dcraw_bad_pixels(path: "StrPath | SupportsWrite[Any]", bad_pixels: ArrayLike) -> None:
