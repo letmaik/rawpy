@@ -479,6 +479,8 @@ cdef class RawPy:
         """
         cdef wchar_t *wchars
         cdef Py_ssize_t wchars_len
+        cdef bytes path_bytes
+        cdef const char *path_chars
         self.unpack_called = False
         self.unpack_thumb_called = False
         self.dcraw_process_called = False
@@ -490,7 +492,10 @@ cdef class RawPy:
                 res = self.p.open_file(wchars)
             PyMem_Free(wchars)
         ELSE:
-            res = self.p.open_file(path.encode('UTF-8'))
+            path_bytes = path.encode('UTF-8')
+            path_chars = path_bytes
+            with nogil:
+                res = self.p.open_file(path_chars)
         self.handle_error(res)
     
     def open_buffer(self, fileobj: BinaryIO) -> None:
