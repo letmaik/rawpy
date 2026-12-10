@@ -468,6 +468,8 @@ cdef class RawPy:
         """
         with nogil:
             self.p.recycle()
+        # LibRaw no longer references the buffer passed to open_buffer().
+        self.bytes = None
     
     def open_file(self, path: str) -> None:
         """
@@ -496,7 +498,10 @@ cdef class RawPy:
             path_chars = path_bytes
             with nogil:
                 res = self.p.open_file(path_chars)
+        # Only drop the open_buffer() data once LibRaw has really replaced
+        # the old datastream; failed open_file() calls can leave it in place.
         self.handle_error(res)
+        self.bytes = None
     
     def open_buffer(self, fileobj: BinaryIO) -> None:
         """
@@ -509,10 +514,17 @@ cdef class RawPy:
         self.unpack_called = False
         self.unpack_thumb_called = False
         self.dcraw_process_called = False
+        data = fileobj.read()
+        if not isinstance(data, bytes):
+            # immutable private copy; LibRaw keeps a raw pointer into it
+            data = bytes(data)
+        cdef char *buf = data
+        cdef size_t buf_len = len(data)
+        with nogil:
+            # drop any previous datastream before its buffer can be released
+            self.p.recycle()
         # we keep a reference to the byte buffer to avoid garbage collection
-        self.bytes = fileobj.read()
-        cdef char *buf = self.bytes
-        buf_len = len(self.bytes)
+        self.bytes = data
         with nogil:
             e = self.p.open_buffer(buf, buf_len)
         self.handle_error(e)
@@ -541,7 +553,8 @@ cdef class RawPy:
         with nogil:
             e = self.p.unpack()
         self.handle_error(e)
-        self.bytes = None
+        # Note: self.bytes must stay alive after unpacking. LibRaw keeps reading
+        # from the buffer passed to open_buffer(), e.g. in unpack_thumb().
         self.unpack_called = True
 
     cdef ensure_unpack(self):
