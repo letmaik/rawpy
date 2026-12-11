@@ -646,7 +646,11 @@ cdef class RawPy:
         if raw == NULL:
             raise RuntimeError('RAW image is not flat')
         cdef ushort raw_width = self.p.imgdata.sizes.raw_width
-        return raw[row*raw_width + column]
+        cdef ushort raw_height = self.p.imgdata.sizes.raw_height
+        if row < 0 or row >= raw_height or column < 0 or column >= raw_width:
+            raise IndexError('position ({}, {}) is outside the RAW image of size ({}, {})'.format(
+                row, column, raw_height, raw_width))
+        return raw[<Py_ssize_t>row*raw_width + column]
             
     cpdef ushort raw_value_visible(self, int row, int column):
         """
@@ -660,7 +664,14 @@ cdef class RawPy:
         cdef ushort top_margin = self.p.imgdata.sizes.top_margin
         cdef ushort left_margin = self.p.imgdata.sizes.left_margin
         cdef ushort raw_width = self.p.imgdata.sizes.raw_width
-        return raw[(row+top_margin)*raw_width + column + left_margin]
+        cdef ushort raw_height = self.p.imgdata.sizes.raw_height
+        cdef ushort height = self.p.imgdata.sizes.height
+        cdef ushort width = self.p.imgdata.sizes.width
+        if (row < 0 or row >= height or row + top_margin >= raw_height or
+                column < 0 or column >= width or column + left_margin >= raw_width):
+            raise IndexError('position ({}, {}) is outside the visible area of size ({}, {})'.format(
+                row, column, height, width))
+        return raw[(<Py_ssize_t>row+top_margin)*raw_width + column + left_margin]
         
     @property
     def sizes(self) -> ImageSizes:

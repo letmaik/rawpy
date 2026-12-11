@@ -383,6 +383,18 @@ def testLensProperties():
     lens = raw.lens
     assert lens is not None
 
+def testRawValueOutOfBounds():
+    raw = rawpy.imread(rawTestPath)
+    s = raw.sizes
+    assert raw.raw_value(s.raw_height - 1, s.raw_width - 1) == raw.raw_image[-1, -1]
+    assert raw.raw_value_visible(s.height - 1, s.width - 1) == raw.raw_image_visible[-1, -1]
+    for row, col in [(-1, 0), (0, -1), (s.raw_height, 0), (0, s.raw_width), (100000, 0)]:
+        with pytest.raises(IndexError):
+            raw.raw_value(row, col)
+    for row, col in [(-1, 0), (0, -1), (s.height, 0), (0, s.width), (100000, 0)]:
+        with pytest.raises(IndexError):
+            raw.raw_value_visible(row, col)
+
 def print_stats(rgb):
     print(rgb.dtype, 
           np.min(rgb, axis=(0,1)), np.max(rgb, axis=(0,1)), # range for each channel
