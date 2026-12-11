@@ -942,9 +942,15 @@ cdef class RawPy:
         """
         self.ensure_unpack()
         cdef np.npy_intp shape[1]
+        cdef np.ndarray ndarr
         shape[0] = <np.npy_intp> 65536
-        return np.PyArray_SimpleNewFromData(1, shape, np.NPY_USHORT,
-                                            &self.p.imgdata.rawdata.color.curve)
+        ndarr = np.PyArray_SimpleNewFromData(1, shape, np.NPY_USHORT,
+                                             &self.p.imgdata.rawdata.color.curve)
+        # The array is a view into memory owned by this object, so it must keep
+        # this object alive (see raw_image).
+        np.PyArray_SetBaseObject(ndarr, self)
+        Py_INCREF(self)
+        return ndarr
 
     def dcraw_process(self, params: Optional[Params] = None, **kw) -> None:
         """

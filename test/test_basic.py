@@ -1,5 +1,6 @@
 from __future__ import division, print_function, absolute_import
 
+import gc
 import os
 import shutil
 import pytest
@@ -172,6 +173,17 @@ def testProperties():
     # older versions have zeros at the end, was probably a bug
     if rawpy.libraw_version >= (0,16):
         assert_array_equal(raw.tone_curve, np.arange(65536))
+
+def testToneCurveKeepsRawPyAlive():
+    # tone_curve is a view into memory owned by the RawPy instance,
+    # so the array must keep the instance alive (like raw_image does).
+    raw = rawpy.imread(rawTestPath)
+    curve = raw.tone_curve
+    assert curve.base is raw
+    expected = curve.copy()
+    del raw
+    gc.collect()
+    assert_array_equal(curve, expected)
 
 def testBayerPattern():
     expected_desc = b'RGBG' # libraw hard-codes this and varies the color indices only
