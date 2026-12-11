@@ -876,6 +876,16 @@ cdef class RawPy:
             return None
 
     @property
+    def camera_make(self) -> str:
+        """Camera manufacturer from LibRaw. Available before unpacking pixels."""
+        return self.p.imgdata.idata.make.decode('utf-8', 'ignore')
+
+    @property
+    def camera_model(self) -> str:
+        """Camera model from LibRaw. Available before unpacking pixels."""
+        return self.p.imgdata.idata.model.decode('utf-8', 'ignore')
+
+    @property
     def lens(self) -> Lens:
         self.ensure_unpack()
         cdef libraw_lensinfo_t *l = &self.p.imgdata.lens
