@@ -361,6 +361,35 @@ def testLibRawOutOfOrderCallError():
         raw = rawpy.RawPy()
         raw.unpack()
 
+def testThumbAfterUnpackFromFileObject():
+    # LibRaw reads the thumbnail from the buffer passed to open_buffer(),
+    # so the buffer must stay alive after unpack().
+    with rawpy.imread(rawTestPath) as raw:
+        expected = raw.extract_thumb().data
+    with open(rawTestPath, 'rb') as f:
+        raw = rawpy.imread(f)
+    with raw:
+        raw.postprocess()
+        # reuse freed memory, if any
+        junk = [bytes(len(expected) + i) for i in range(8)]
+        thumb = raw.extract_thumb()
+    assert thumb.format == rawpy.ThumbFormat.JPEG
+    assert thumb.data == expected
+
+def testThumbAfterFailedOpenFile():
+    # A failed open_file() leaves the previous open_buffer() datastream
+    # in place, so its buffer must not be released.
+    with rawpy.imread(rawTestPath) as raw:
+        expected = raw.extract_thumb().data
+    with open(rawTestPath, 'rb') as f:
+        raw = rawpy.imread(f)
+    with raw:
+        with pytest.raises(rawpy.LibRawIOError):
+            raw.open_file('nonexistent.nef')
+        junk = [bytes(len(expected) + i) for i in range(8)]
+        thumb = raw.extract_thumb()
+    assert thumb.data == expected
+
 def testCorruptFile():
     im = rawpy.imread(raw7TestPath)
     with pytest.raises(rawpy.LibRawDataError):
