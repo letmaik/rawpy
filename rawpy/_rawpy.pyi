@@ -408,6 +408,16 @@ class RawPy:
         ...
 
     @property
+    def camera_make(self) -> str:
+        """Camera manufacturer from LibRaw. Available before unpacking pixels."""
+        ...
+
+    @property
+    def camera_model(self) -> str:
+        """Camera model from LibRaw. Available before unpacking pixels."""
+        ...
+
+    @property
     def lens(self) -> Lens:
         """
         Return a dict with information about the lens used during the shot.

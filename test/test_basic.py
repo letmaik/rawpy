@@ -424,6 +424,14 @@ def testRawValueOutOfBounds():
         with pytest.raises(IndexError):
             raw.raw_value_visible(row, col)
 
+def testCameraMetadataWithoutPixelData():
+    # This file has readable metadata but its pixel data cannot be unpacked.
+    with rawpy.imread(raw7TestPath) as raw:
+        assert raw.camera_make == 'Canon'
+        assert raw.camera_model in ('EOS 400D', 'EOS DIGITAL REBEL XTi')
+        with pytest.raises(rawpy.LibRawDataError):
+            raw.unpack()
+
 def print_stats(rgb):
     print(rgb.dtype, 
           np.min(rgb, axis=(0,1)), np.max(rgb, axis=(0,1)), # range for each channel
