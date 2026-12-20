@@ -1,5 +1,6 @@
 from __future__ import division, print_function, absolute_import
 
+import gc
 import os
 import shutil
 import pytest
@@ -172,6 +173,17 @@ def testProperties():
     # older versions have zeros at the end, was probably a bug
     if rawpy.libraw_version >= (0,16):
         assert_array_equal(raw.tone_curve, np.arange(65536))
+
+def testToneCurveKeepsRawPyAlive():
+    # tone_curve is a view into memory owned by the RawPy instance,
+    # so the array must keep the instance alive (like raw_image does).
+    raw = rawpy.imread(rawTestPath)
+    curve = raw.tone_curve
+    assert curve.base is raw
+    expected = curve.copy()
+    del raw
+    gc.collect()
+    assert_array_equal(curve, expected)
 
 def testBayerPattern():
     expected_desc = b'RGBG' # libraw hard-codes this and varies the color indices only
@@ -349,6 +361,35 @@ def testLibRawOutOfOrderCallError():
         raw = rawpy.RawPy()
         raw.unpack()
 
+def testThumbAfterUnpackFromFileObject():
+    # LibRaw reads the thumbnail from the buffer passed to open_buffer(),
+    # so the buffer must stay alive after unpack().
+    with rawpy.imread(rawTestPath) as raw:
+        expected = raw.extract_thumb().data
+    with open(rawTestPath, 'rb') as f:
+        raw = rawpy.imread(f)
+    with raw:
+        raw.postprocess()
+        # reuse freed memory, if any
+        junk = [bytes(len(expected) + i) for i in range(8)]
+        thumb = raw.extract_thumb()
+    assert thumb.format == rawpy.ThumbFormat.JPEG
+    assert thumb.data == expected
+
+def testThumbAfterFailedOpenFile():
+    # A failed open_file() leaves the previous open_buffer() datastream
+    # in place, so its buffer must not be released.
+    with rawpy.imread(rawTestPath) as raw:
+        expected = raw.extract_thumb().data
+    with open(rawTestPath, 'rb') as f:
+        raw = rawpy.imread(f)
+    with raw:
+        with pytest.raises(rawpy.LibRawIOError):
+            raw.open_file('nonexistent.nef')
+        junk = [bytes(len(expected) + i) for i in range(8)]
+        thumb = raw.extract_thumb()
+    assert thumb.data == expected
+
 def testCorruptFile():
     im = rawpy.imread(raw7TestPath)
     with pytest.raises(rawpy.LibRawDataError):
@@ -370,6 +411,18 @@ def testLensProperties():
     raw = rawpy.imread(raw3TestPath)
     lens = raw.lens
     assert lens is not None
+
+def testRawValueOutOfBounds():
+    raw = rawpy.imread(rawTestPath)
+    s = raw.sizes
+    assert raw.raw_value(s.raw_height - 1, s.raw_width - 1) == raw.raw_image[-1, -1]
+    assert raw.raw_value_visible(s.height - 1, s.width - 1) == raw.raw_image_visible[-1, -1]
+    for row, col in [(-1, 0), (0, -1), (s.raw_height, 0), (0, s.raw_width), (100000, 0)]:
+        with pytest.raises(IndexError):
+            raw.raw_value(row, col)
+    for row, col in [(-1, 0), (0, -1), (s.height, 0), (0, s.width), (100000, 0)]:
+        with pytest.raises(IndexError):
+            raw.raw_value_visible(row, col)
 
 def testCameraMetadataWithoutPixelData():
     # This file has readable metadata but its pixel data cannot be unpacked.

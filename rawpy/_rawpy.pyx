@@ -468,6 +468,8 @@ cdef class RawPy:
         """
         with nogil:
             self.p.recycle()
+        # LibRaw no longer references the buffer passed to open_buffer().
+        self.bytes = None
     
     def open_file(self, path: str) -> None:
         """
@@ -479,6 +481,8 @@ cdef class RawPy:
         """
         cdef wchar_t *wchars
         cdef Py_ssize_t wchars_len
+        cdef bytes path_bytes
+        cdef const char *path_chars
         self.unpack_called = False
         self.unpack_thumb_called = False
         self.dcraw_process_called = False
@@ -490,8 +494,14 @@ cdef class RawPy:
                 res = self.p.open_file(wchars)
             PyMem_Free(wchars)
         ELSE:
-            res = self.p.open_file(path.encode('UTF-8'))
+            path_bytes = path.encode('UTF-8')
+            path_chars = path_bytes
+            with nogil:
+                res = self.p.open_file(path_chars)
+        # Only drop the open_buffer() data once LibRaw has really replaced
+        # the old datastream; failed open_file() calls can leave it in place.
         self.handle_error(res)
+        self.bytes = None
     
     def open_buffer(self, fileobj: BinaryIO) -> None:
         """
@@ -504,10 +514,17 @@ cdef class RawPy:
         self.unpack_called = False
         self.unpack_thumb_called = False
         self.dcraw_process_called = False
+        data = fileobj.read()
+        if not isinstance(data, bytes):
+            # immutable private copy; LibRaw keeps a raw pointer into it
+            data = bytes(data)
+        cdef char *buf = data
+        cdef size_t buf_len = len(data)
+        with nogil:
+            # drop any previous datastream before its buffer can be released
+            self.p.recycle()
         # we keep a reference to the byte buffer to avoid garbage collection
-        self.bytes = fileobj.read()
-        cdef char *buf = self.bytes
-        buf_len = len(self.bytes)
+        self.bytes = data
         with nogil:
             e = self.p.open_buffer(buf, buf_len)
         self.handle_error(e)
@@ -536,7 +553,8 @@ cdef class RawPy:
         with nogil:
             e = self.p.unpack()
         self.handle_error(e)
-        self.bytes = None
+        # Note: self.bytes must stay alive after unpacking. LibRaw keeps reading
+        # from the buffer passed to open_buffer(), e.g. in unpack_thumb().
         self.unpack_called = True
 
     cdef ensure_unpack(self):
@@ -641,7 +659,11 @@ cdef class RawPy:
         if raw == NULL:
             raise RuntimeError('RAW image is not flat')
         cdef ushort raw_width = self.p.imgdata.sizes.raw_width
-        return raw[row*raw_width + column]
+        cdef ushort raw_height = self.p.imgdata.sizes.raw_height
+        if row < 0 or row >= raw_height or column < 0 or column >= raw_width:
+            raise IndexError('position ({}, {}) is outside the RAW image of size ({}, {})'.format(
+                row, column, raw_height, raw_width))
+        return raw[<Py_ssize_t>row*raw_width + column]
             
     cpdef ushort raw_value_visible(self, int row, int column):
         """
@@ -655,7 +677,14 @@ cdef class RawPy:
         cdef ushort top_margin = self.p.imgdata.sizes.top_margin
         cdef ushort left_margin = self.p.imgdata.sizes.left_margin
         cdef ushort raw_width = self.p.imgdata.sizes.raw_width
-        return raw[(row+top_margin)*raw_width + column + left_margin]
+        cdef ushort raw_height = self.p.imgdata.sizes.raw_height
+        cdef ushort height = self.p.imgdata.sizes.height
+        cdef ushort width = self.p.imgdata.sizes.width
+        if (row < 0 or row >= height or row + top_margin >= raw_height or
+                column < 0 or column >= width or column + left_margin >= raw_width):
+            raise IndexError('position ({}, {}) is outside the visible area of size ({}, {})'.format(
+                row, column, height, width))
+        return raw[(<Py_ssize_t>row+top_margin)*raw_width + column + left_margin]
         
     @property
     def sizes(self) -> ImageSizes:
@@ -947,9 +976,15 @@ cdef class RawPy:
         """
         self.ensure_unpack()
         cdef np.npy_intp shape[1]
+        cdef np.ndarray ndarr
         shape[0] = <np.npy_intp> 65536
-        return np.PyArray_SimpleNewFromData(1, shape, np.NPY_USHORT,
-                                            &self.p.imgdata.rawdata.color.curve)
+        ndarr = np.PyArray_SimpleNewFromData(1, shape, np.NPY_USHORT,
+                                             &self.p.imgdata.rawdata.color.curve)
+        # The array is a view into memory owned by this object, so it must keep
+        # this object alive (see raw_image).
+        np.PyArray_SetBaseObject(ndarr, self)
+        Py_INCREF(self)
+        return ndarr
 
     def dcraw_process(self, params: Optional[Params] = None, **kw) -> None:
         """
