@@ -3,6 +3,7 @@ from __future__ import division, print_function, absolute_import
 import gc
 import os
 import shutil
+from types import SimpleNamespace
 import pytest
 import numpy as np
 import numpy.ma as ma
@@ -334,6 +335,42 @@ def testHighlightModeParameter():
 def testFindBadPixelsNikonD4():
     # crashed with "AssertionError: horizontal margins are not symmetric"
     find_bad_pixels([raw2TestPath])
+
+def _stubImread(monkeypatch, *frames):
+    # rawpy.imread(i) returns a Bayer image with the pixel values frames[i]
+    def imread(i):
+        return SimpleNamespace(raw_type=rawpy.RawType.Flat,
+                               raw_pattern=np.array([[0,1],[3,2]]),
+                               sizes=SimpleNamespace(width=frames[i].shape[1]),
+                               raw_image_visible=frames[i])
+    monkeypatch.setattr(rawpy, 'imread', imread)
+    return range(len(frames))
+
+# background level, pixels that differ from it, expected hot and dead pixels
+@pytest.mark.parametrize('level, values, hot, dead', [
+    # threshold is 4095//150 = 27, a pixel 27 below the median is good
+    (1000, {(4,4): 973, (6,9): 4095, (11,2): 972}, [(6,9)], [(11,2)]),
+    # median below the threshold
+    (10, {(6,9): 4095, (11,2): 0}, [(6,9)], []),
+    # median plus threshold above the uint16 range
+    (65535, {(11,2): 0}, [], [(11,2)]),
+])
+def testFindBadPixelsThreshold(monkeypatch, level, values, hot, dead):
+    img = np.full((16,20), level, np.uint16)
+    for yx, value in values.items():
+        img[yx] = value
+    paths = _stubImread(monkeypatch, img)
+    def found(**kwargs):
+        return sorted(map(tuple, find_bad_pixels(paths, **kwargs).tolist()))
+    assert found(find_dead=False) == hot
+    assert found(find_hot=False) == dead
+    assert found() == sorted(hot + dead)
+
+@pytest.mark.parametrize('count', [1, 2])
+def testFindBadPixelsNoneFound(monkeypatch, count):
+    img = np.full((16,20), 1000, np.uint16)
+    paths = _stubImread(monkeypatch, *[img] * count)
+    assert_equal(find_bad_pixels(paths).shape, (0,2))
 
 def testNikonD4Size():
     if rawpy.libraw_version < (0,15):

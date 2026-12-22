@@ -36,17 +36,12 @@ if median_func is None and cv2 is None:
 import rawpy
 
 def _is_candidate(rawarr, med, find_hot, find_dead, thresh):
+    diff = np.subtract(rawarr, med, dtype=np.int32)
     if find_hot and find_dead:
-        np.subtract(rawarr, med, out=med)
-        np.abs(med, out=med)
-        candidates = med > thresh
-    elif find_hot:
-        med += thresh
-        candidates = rawarr > med
+        np.abs(diff, out=diff)
     elif find_dead:
-        med -= thresh
-        candidates = rawarr < med
-    return candidates
+        np.negative(diff, out=diff)
+    return diff > thresh
 
 def find_bad_pixels(
     paths: Iterable[str],
@@ -332,6 +327,8 @@ def _groupcount(values):
     """
     :see: https://stackoverflow.com/a/4652265
     """
+    if len(values) == 0:
+        return np.empty((0,2), dtype=values.dtype)
     values.sort()
     diff = np.concatenate(([1],np.diff(values)))
     idx = np.concatenate((np.where(diff)[0],[len(values)]))
