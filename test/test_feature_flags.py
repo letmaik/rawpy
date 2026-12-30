@@ -76,18 +76,21 @@ def test_wheel_feature_flags():
         "6BY9RPI",          # always enabled in setup.py
     }
 
-    # REDCINECODEC requires libjasper which is not available on all CI
-    # platforms (e.g. Ubuntu 24.04 has no libjasper-dev package).
-    # Only require it when RAWPY_CI_NO_JASPER is not set.
-    if not os.environ.get("RAWPY_CI_NO_JASPER"):
-        required_true.add("REDCINECODEC")
-
     # Flags that must be False (not enabled / not bundled).
     required_false = {
         "RAWSPEED",         # never enabled
         "DEMOSAIC_PACK_GPL2",  # GPL, not bundled in MIT wheels
         "DEMOSAIC_PACK_GPL3",  # GPL, not bundled in MIT wheels
     }
+
+    # LibRaw >= 0.22 dropped JasPer / RedCine codec support, and LibRaw-cmake
+    # gates ENABLE_JASPER on LibRaw < 0.22. For older LibRaw versions,
+    # REDCINECODEC requires libjasper which is not available on all CI
+    # platforms (e.g. Ubuntu 24.04 has no libjasper-dev package).
+    if rawpy.libraw_version_compiled >= (0, 22, 0):
+        required_false.add("REDCINECODEC")
+    elif not os.environ.get("RAWPY_CI_NO_JASPER"):
+        required_true.add("REDCINECODEC")
 
     # OpenMP: enabled on Linux (GCC) and Windows (when VC runtime DLL found),
     # disabled on macOS (Apple Clang lacks OpenMP support).
@@ -122,3 +125,8 @@ def test_libraw_version(attribute):
     assert len(ver) == 3, f"Expected 3 elements, got {len(ver)}"
     assert all(isinstance(v, int) for v in ver), f"Expected ints, got {ver}"
     assert ver >= (0, 21, 0), f"LibRaw version {ver} is older than 0.21.0"
+
+
+def test_libraw_version_abi_compatibility():
+    """Runtime and compiled LibRaw versions should share major.minor."""
+    assert rawpy.libraw_version[:2] == rawpy.libraw_version_compiled[:2]

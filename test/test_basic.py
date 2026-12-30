@@ -361,6 +361,14 @@ def testLibRawOutOfOrderCallError():
         raw = rawpy.RawPy()
         raw.unpack()
 
+def testLibRawVersionMismatchError():
+    import rawpy._rawpy as _rawpy
+    assert rawpy.LibRawVersionMismatchError is _rawpy.LibRawVersionMismatchError
+    assert issubclass(rawpy.LibRawVersionMismatchError, rawpy.LibRawFatalError)
+    assert issubclass(rawpy.LibRawVersionMismatchError, rawpy.LibRawError)
+    error_map = getattr(_rawpy, '_LIBRAW_ERROR_MAP')
+    assert error_map[-100014] is rawpy.LibRawVersionMismatchError
+
 def testThumbAfterUnpackFromFileObject():
     # LibRaw reads the thumbnail from the buffer passed to open_buffer(),
     # so the buffer must stay alive after unpack().

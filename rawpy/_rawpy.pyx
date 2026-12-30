@@ -28,6 +28,8 @@ cdef extern from "Python.h":
     wchar_t* PyUnicode_AsWideCharString(object, Py_ssize_t *)
 
 cdef extern from "def_helper.h":
+    cdef enum:
+        LIBRAW_CBLACK_SIZE
     cdef int LIBRAW_XTRANS
     
     cdef int _LIBRAW_HAS_FLAGS
@@ -46,7 +48,7 @@ cdef extern from "def_helper.h":
 
 cdef extern from "data_helper.h":
     ctypedef struct libraw_colordata_black_level_t:
-        unsigned cblack[4102]
+        unsigned cblack[LIBRAW_CBLACK_SIZE]
         unsigned black
 
     cdef libraw_colordata_black_level_t adjust_bl_(LibRaw* libraw)
@@ -83,7 +85,7 @@ cdef extern from "libraw.h":
         float       cam_mul[4] 
         float       pre_mul[4]
         ushort      curve[0x10000] # 65536
-        unsigned    cblack[4102]
+        unsigned    cblack[LIBRAW_CBLACK_SIZE]
         unsigned    black
         unsigned    maximum
         unsigned    linear_max[4]
@@ -408,6 +410,9 @@ class LibRawTooBigError(LibRawFatalError):
 class LibRawMemPoolOverflowError(LibRawFatalError):
     pass
 
+class LibRawVersionMismatchError(LibRawFatalError):
+    pass
+
 # From LibRaw_errors in libraw_const.h
 _LIBRAW_ERROR_MAP = {
     -1: LibRawUnspecifiedError,
@@ -424,7 +429,8 @@ _LIBRAW_ERROR_MAP = {
     -100010: LibRawCancelledByCallbackError,
     -100011: LibRawBadCropError,
     -100012: LibRawTooBigError,
-    -100013: LibRawMemPoolOverflowError
+    -100013: LibRawMemPoolOverflowError,
+    -100014: LibRawVersionMismatchError,
 }
 
 cdef class RawPy:

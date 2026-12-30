@@ -39,6 +39,8 @@ The following error types are subtypes of :class:`rawpy.LibRawFatalError`:
 
 .. autoclass:: rawpy.LibRawMemPoolOverflowError
 
+.. autoclass:: rawpy.LibRawVersionMismatchError
+
 LibRawNonFatalError
 -------------------
 

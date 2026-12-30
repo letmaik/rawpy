@@ -23,6 +23,7 @@ def test_runtime_imports_available() -> None:
     # Exceptions
     assert hasattr(rawpy, 'LibRawError')
     assert hasattr(rawpy, 'LibRawIOError')
+    assert hasattr(rawpy, 'LibRawVersionMismatchError')
 
 def test_type_checker_sees_types() -> None:
     """
@@ -45,6 +46,7 @@ def test_type_checker_sees_types() -> None:
         noise: rawpy.FBDDNoiseReductionMode
         params: rawpy.Params
         error: rawpy.LibRawError
+        version_mismatch_error: rawpy.LibRawVersionMismatchError
 
 if __name__ == "__main__":
     print("Testing runtime imports...")

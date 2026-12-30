@@ -4,7 +4,7 @@
 // subset of libraw_colordata_t
 typedef struct
 {
-  unsigned cblack[4102];
+  unsigned cblack[LIBRAW_CBLACK_SIZE];
   unsigned black;
 } libraw_colordata_black_level_t;
 
@@ -49,7 +49,7 @@ libraw_colordata_black_level_t adjust_bl_(LibRaw* libraw) {
   int i = C.cblack[3];
   int c;
   for (c = 0; c < 3; c++)
-    if (i > C.cblack[c])
+    if (i > (int)C.cblack[c])
       i = C.cblack[c];
 
   for (c = 0; c < 4; c++)
@@ -61,12 +61,12 @@ libraw_colordata_black_level_t adjust_bl_(LibRaw* libraw) {
   if (C.cblack[4] && C.cblack[5])
   {
     i = C.cblack[6];
-    for (c = 1; c < C.cblack[4] * C.cblack[5]; c++)
-      if (i > C.cblack[6 + c])
+    for (c = 1; c < int(C.cblack[4] * C.cblack[5]); c++)
+      if (i > int(C.cblack[6 + c]))
         i = C.cblack[6 + c];
     // Remove i from cblack[6+]
     int nonz = 0;
-    for (c = 0; c < C.cblack[4] * C.cblack[5]; c++)
+    for (c = 0; c < int(C.cblack[4] * C.cblack[5]); c++)
     {
       C.cblack[6 + c] -= i;
       if (C.cblack[6 + c])

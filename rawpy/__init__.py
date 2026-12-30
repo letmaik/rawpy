@@ -45,6 +45,7 @@ if TYPE_CHECKING:
         LibRawBadCropError as LibRawBadCropError,
         LibRawTooBigError as LibRawTooBigError,
         LibRawMemPoolOverflowError as LibRawMemPoolOverflowError,
+        LibRawVersionMismatchError as LibRawVersionMismatchError,
         NotSupportedError as NotSupportedError,
     )
 
